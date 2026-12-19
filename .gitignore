@@ -1,0 +1,98 @@
+# ==========================================
+# 1. OS 생성 파일 (macOS / Windows)
+# ==========================================
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# ==========================================
+# 2. IDE / 에디터 / 워크스페이스 설정
+# ==========================================
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.code-workspace
+.idea/
+*.swp
+*.swo
+*~
+
+# ==========================================
+# 3. 보안 / 환경변수 / 인증정보 (절대 커밋 금지)
+# ==========================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*secret*
+*credential*
+token.json
+client_secret*.json
+service-account*.json
+
+# ==========================================
+# 4. Python / Jupyter / 데이터 실습 (향후 대비)
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+dist/
+build/
+
+# ==========================================
+# 5. Node.js / 프론트엔드 (향후 대비)
+# ==========================================
+node_modules/
+.next/
+out/
+.cache/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# ==========================================
+# 6. 임시·중간 작업물 및 대용량 파일 관리
+# ==========================================
+# 임시/백업 파일
+*.tmp
+*.temp
+*.bak
+*.log
+*.zip
+*.tar.gz
+*.7z
+
+# 중간 작업 폴더 컨벤션 (로컬 보관용)
+drafts/
+raw/
+scratch/
+work/
+**/제출물/
+
+# 선택 옵션: 영상/대용량 미디어 원천 차단이 필요할 경우 주석 해제
+# (예외 파일만 `git add -f <파일>` 또는 `!파일명`으로 포함)
+# *.mp4
+# *.mov
+# *.avi
+# *.mkv

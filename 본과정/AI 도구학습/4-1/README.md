@@ -27,3 +27,4 @@ AI 맞춤형 여행 큐레이션 서비스 **TripCopilot (트립코파일럿)**�
 |   `-- 화면3_상세.png
 `-- figma/
     `-- 화면흐름_Hotspot.png
+```
