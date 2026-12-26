@@ -1,0 +1,569 @@
+{
+  "name": "AI News Summary Automation (RSS x 3 -> Gemini -> Notion)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "node-schedule-trigger",
+      "name": "Schedule Trigger (09:00 KST)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1040,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://huggingface.co/blog/feed.xml",
+        "options": {}
+      },
+      "id": "node-rss-huggingface",
+      "name": "RSS - Hugging Face Blog",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -780,
+        40
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://www.technologyreview.com/topic/artificial-intelligence/feed",
+        "options": {}
+      },
+      "id": "node-rss-mit",
+      "name": "RSS - MIT Tech Review AI",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -780,
+        240
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://openai.com/news/rss.xml",
+        "options": {}
+      },
+      "id": "node-rss-openai",
+      "name": "RSS - OpenAI News",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        -780,
+        440
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 3
+      },
+      "id": "node-merge-rss",
+      "name": "Merge RSS Feeds",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        -520,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n// 일반 영단어 'agent'(예: border patrol agent) 및 'ai' 부분일치(예: said, train) 오탐 방지를 위해\n// 단어 경계(\\b) 정규식과 AI 맥락 키워드를 결합\nconst bodyRegex = /\\b(ai|ai\\s+agents?|agentic|llms?|large language models?)\\b/i;\nconst titleRegex = /\\b(ai|ai\\s+agents?|agentic|agents?|llms?|large language models?)\\b/i;\n\nconst matched = items\n  .map((item) => item.json)\n  .filter((article) => article && (article.title || article.link))\n  .filter((article) => {\n    const categories = Array.isArray(article.categories)\n      ? article.categories.join(' ')\n      : (article.categories || '');\n    const titleAndTags = `${article.title || ''} ${categories}`;\n    const fullText = [\n      titleAndTags,\n      article.contentSnippet || '',\n      article.content || '',\n    ].join(' ');\n\n    return titleRegex.test(titleAndTags) || bodyRegex.test(fullText);\n  })\n  .sort((a, b) => {\n    const dateA = new Date(a.isoDate || a.pubDate || 0).getTime();\n    const dateB = new Date(b.isoDate || b.pubDate || 0).getTime();\n    return dateB - dateA;\n  });\n\nif (matched.length === 0) {\n  return [\n    {\n      json: {\n        hasArticle: false,\n        reason: '조건(AI/Agent/Agentic/LLM)에 일치하는 최신 뉴스가 없습니다.',\n        checkedAt: new Date().toISOString(),\n        totalFetched: items.length,\n      },\n    },\n  ];\n}\n\nconst latest = matched[0];\nconst rawContent = (latest.contentSnippet || latest.content || '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .slice(0, 4000);\n\nconst link = (latest.link || '').trim();\nconst guid = (latest.guid || latest.id || link).toString().trim();\nconst publishedAt = latest.isoDate || latest.pubDate || new Date().toISOString();\n\nreturn [\n  {\n    json: {\n      hasArticle: true,\n      title: (latest.title || '제목 없음').trim(),\n      link,\n      guid,\n      publishedAt,\n      content: rawContent,\n      sourceCount: items.length,\n      matchedCount: matched.length,\n    },\n  },\n];"
+      },
+      "id": "node-filter-latest",
+      "name": "Filter (Agent/LLM) & Pick Latest 1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-article",
+              "leftValue": "={{ $json.hasArticle }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-if-article-found",
+      "name": "IF - Article Found",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -40,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "getAll",
+        "databaseId": {
+          "__rl": true,
+          "value": "YOUR_NOTION_DATABASE_ID",
+          "mode": "id"
+        },
+        "limit": 1,
+        "filterType": "manual",
+        "matchType": "anyFilter",
+        "filters": {
+          "conditions": [
+            {
+              "key": "GUID|rich_text",
+              "condition": "equals",
+              "richTextValue": "={{ $json.guid }}"
+            },
+            {
+              "key": "원문 링크|url",
+              "condition": "equals",
+              "urlValue": "={{ $json.link }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-notion-check-dup",
+      "name": "Notion - Check Duplicate",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        140
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "notionApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Notion Account (REDACTED)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-not-duplicate",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-if-not-dup",
+      "name": "IF - Not Duplicate",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: '다음 기술 뉴스 기사를 한국어로 분석해 주세요. 반드시 지정된 JSON 형식으로만 응답하세요.\\n\\n요구사항:\\n1. summary: 핵심 내용을 3줄 이내의 문자열 배열로 작성 (각 줄은 간결하게 1문장)\\n2. sentiment: 기사 전반의 논조/감성을 긍정, 부정, 중립 중 하나로 분류\\n\\n제목: ' + $('Filter (Agent/LLM) & Pick Latest 1').first().json.title + '\\n원문 링크: ' + $('Filter (Agent/LLM) & Pick Latest 1').first().json.link + '\\n본문: ' + $('Filter (Agent/LLM) & Pick Latest 1').first().json.content }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { summary: { type: 'ARRAY', items: { type: 'STRING' }, maxItems: 3 }, sentiment: { type: 'STRING', enum: ['긍정', '부정', '중립'] } }, required: ['summary', 'sentiment'] } } }) }}",
+        "options": {}
+      },
+      "id": "node-gemini-summarize",
+      "name": "Gemini - Summarize & Sentiment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        60
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Gemini API Key Header (x-goog-api-key, REDACTED)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const article = $('Filter (Agent/LLM) & Pick Latest 1').first().json;\nconst rawText = $json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\n\nlet parsed;\ntry {\n  parsed = JSON.parse(rawText);\n} catch (error) {\n  throw new Error('Gemini JSON 응답 파싱 실패: ' + error.message);\n}\n\nconst summaryLines = Array.isArray(parsed.summary)\n  ? parsed.summary.map((s) => String(s).trim()).filter(Boolean).slice(0, 3)\n  : [];\n\nif (summaryLines.length === 0) {\n  throw new Error('Gemini 요약 결과가 비어 있습니다.');\n}\n\nconst allowedSentiments = ['긍정', '부정', '중립'];\nconst sentiment = allowedSentiments.includes(parsed.sentiment)\n  ? parsed.sentiment\n  : '중립';\n\nreturn [\n  {\n    json: {\n      title: article.title,\n      link: article.link,\n      guid: article.guid,\n      publishedAt: article.publishedAt,\n      summaryText: summaryLines.map((line) => `- ${line}`).join('\\n'),\n      sentiment,\n    },\n  },\n];"
+      },
+      "id": "node-parse-ai-output",
+      "name": "Parse AI Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        60
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "create",
+        "databaseId": {
+          "__rl": true,
+          "value": "YOUR_NOTION_DATABASE_ID",
+          "mode": "id"
+        },
+        "title": "={{ $json.title }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "요약문|rich_text",
+              "textContent": "={{ $json.summaryText }}"
+            },
+            {
+              "key": "원문 링크|url",
+              "urlValue": "={{ $json.link }}"
+            },
+            {
+              "key": "발행일시|date",
+              "date": "={{ $json.publishedAt }}"
+            },
+            {
+              "key": "GUID|rich_text",
+              "textContent": "={{ $json.guid }}"
+            },
+            {
+              "key": "감성|select",
+              "selectValue": "={{ $json.sentiment }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-notion-save",
+      "name": "Notion - Save Article",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        1240,
+        60
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "notionApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Notion Account (REDACTED)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://discord.com/api/webhooks/REDACTED",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: '**[뉴스 요약 자동화] 수집 결과 없음**\\n- 사유: ' + $json.reason + '\\n- 전체 수집 건수: ' + $json.totalFetched + '\\n- 확인 시각: ' + $json.checkedAt }) }}",
+        "options": {}
+      },
+      "id": "node-discord-no-article",
+      "name": "Discord - Alert (No Article)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://discord.com/api/webhooks/REDACTED",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: '**[뉴스 요약 자동화] 워크플로우 오류 발생**\\n- 오류 메시지: ' + ($json.error?.message || (typeof $json.error === 'string' ? $json.error : '') || $json.message || '알 수 없는 오류') + '\\n- 시각: ' + $now.setZone('Asia/Seoul').toISO() + '\\n- 실행 ID: ' + $execution.id }) }}",
+        "options": {}
+      },
+      "id": "node-discord-error",
+      "name": "Discord - Alert (Error)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        380
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger (09:00 KST)": {
+      "main": [
+        [
+          {
+            "node": "RSS - Hugging Face Blog",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS - MIT Tech Review AI",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS - OpenAI News",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS - Hugging Face Blog": {
+      "main": [
+        [
+          {
+            "node": "Merge RSS Feeds",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discord - Alert (Error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS - MIT Tech Review AI": {
+      "main": [
+        [
+          {
+            "node": "Merge RSS Feeds",
+            "type": "main",
+            "index": 1
+          }
+        ],
+        [
+          {
+            "node": "Discord - Alert (Error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS - OpenAI News": {
+      "main": [
+        [
+          {
+            "node": "Merge RSS Feeds",
+            "type": "main",
+            "index": 2
+          }
+        ],
+        [
+          {
+            "node": "Discord - Alert (Error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge RSS Feeds": {
+      "main": [
+        [
+          {
+            "node": "Filter (Agent/LLM) & Pick Latest 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter (Agent/LLM) & Pick Latest 1": {
+      "main": [
+        [
+          {
+            "node": "IF - Article Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Article Found": {
+      "main": [
+        [
+          {
+            "node": "Notion - Check Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discord - Alert (No Article)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion - Check Duplicate": {
+      "main": [
+        [
+          {
+            "node": "IF - Not Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discord - Alert (Error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Not Duplicate": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Summarize & Sentiment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Gemini - Summarize & Sentiment": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discord - Alert (Error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Output": {
+      "main": [
+        [
+          {
+            "node": "Notion - Save Article",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discord - Alert (Error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion - Save Article": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Discord - Alert (Error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
